@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Long Tail Solana Radar — find and vet low-cap Solana tokens</title>
+<meta name="description" content="A dashboard that scores low-cap and newly launched Solana tokens from real CoinGecko API data: liquidity, volume, age and price sanity, with every input shown.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <p class="kicker">LONG TAIL &middot; COINGECKO API HACKATHON &middot; ANALYTICS, DATA &amp; MEDIA &middot; SOLANA</p>
+    <h1>Solana long-tail radar</h1>
+    <p class="standfirst">Every token in the Solana long tail is a bet on a pool that might
+    disappear tomorrow. This board scores the tokens people are actually trading
+    right now — new pools and trending pools — on liquidity, volume, activity,
+    age and price sanity, using real CoinGecko API data. Every input to the
+    score is shown, so you can check the maths yourself.</p>
+    <p class="stats" id="stats"></p>
+    <p class="asof" id="asof"></p>
+    <nav class="tabs" id="tabs">
+      <a href="#/" data-view="board" class="active">Radar</a>
+      <a href="#/rotation" data-view="rotation">Narrative rotation</a>
+      <a href="#/watchlist" data-view="watchlist">Watchlist <span id="watch-count"></span></a>
+      <a href="#/method" data-view="method">Data &amp; method</a>
+    </nav>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<footer>
+  <p>Market data from <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko</a> API.
+  Onchain data via <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> (CoinGecko).
+  Prices and scores are a snapshot in time, not investment advice. Do your own research.</p>
+  <p id="foot-meta"></p>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
