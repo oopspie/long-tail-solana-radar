@@ -58,6 +58,137 @@
   }
   function num(v, d) { return v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d == null ? 0 : d }); }
 
+  /* ------------------------------------------- dashboard visuals (SVG) */
+
+  function bandColor(band) {
+    return { Steady: '#34d399', Watch: '#fbbf24', Risky: '#fb923c', Extreme: '#f87171' }[band] || '#8fa0b3';
+  }
+  function scoreChip(t) {
+    var c = bandColor(t.risk.band);
+    return '<span class="score-chip"><span class="score-bar"><span class="score-fill" style="width:' + t.risk.score + '%;background:' + c + '"></span></span><b>' + t.risk.score + '</b></span>';
+  }
+  function sparkline(t) {
+    var ch = (S.charts || {})[t.address];
+    if (!ch || !ch.points || ch.points.length < 2) return '<span class="muted">—</span>';
+    var closes = ch.points.map(function (p) { return p[4]; }).reverse(); // oldest -> newest
+    var min = Math.min.apply(null, closes), max = Math.max.apply(null, closes);
+    if (max === min) max = min + 1e-9;
+    var W = 76, H = 30, P = 3;
+    var pts = closes.map(function (v, i) {
+      var x = P + (i / (closes.length - 1)) * (W - P * 2);
+      var y = H - P - ((v - min) / (max - min)) * (H - P * 2);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var up = closes[closes.length - 1] >= closes[0];
+    var col = up ? '#38bdf8' : '#f97316';
+    return '<svg class="spark" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
+  function marketMovers() {
+    var rows = (S.market || []).filter(function (c) {
+      return c.market_cap_usd != null && c.market_cap_usd >= 100000 && c.market_cap_usd <= 100000000 && c.change_24h_pct != null
+        && c.id !== 'solana' && c.id !== 'wrapped-solana' && !STABLES.has((c.symbol || '').toUpperCase());
+    });
+    var g = rows.slice().sort(function (a, b) { return b.change_24h_pct - a.change_24h_pct; })[0];
+    var l = rows.slice().sort(function (a, b) { return a.change_24h_pct - b.change_24h_pct; })[0];
+    return { gain: g, loss: l };
+  }
+  function kpiHtml() {
+    var scores = radar.map(function (t) { return t.risk.score; }).sort(function (a, b) { return a - b; });
+    var med = scores.length ? scores[Math.floor(scores.length / 2)] : null;
+    var bands = { Steady: 0, Watch: 0, Risky: 0, Extreme: 0 };
+    radar.forEach(function (t) { bands[t.risk.band] = (bands[t.risk.band] || 0) + 1; });
+    var solEco = (S.categories || []).find(function (c) { return c.id === 'solana-ecosystem'; });
+    var ecoMcap = (S.eco && S.eco.market_cap_usd) || (solEco && solEco.market_cap_usd);
+    var ecoChg = S.eco && S.eco.change_24h_pct;
+    var mv = marketMovers();
+    var cards = '';
+    cards += '<div class="kpi-card"><div class="k">Tokens scored</div><div class="v">' + radar.length + '</div><div class="s">from <b>' + (S.newPools || []).length + '</b> new pools, <b>' + (S.trendingPools || []).length + '</b> trending</div></div>';
+    cards += '<div class="kpi-card"><div class="k">Median radar score</div><div class="v">' + (med == null ? '—' : med + '<small>/100</small>') + '</div><div class="s">Steady <b>' + bands.Steady + '</b>, Watch <b>' + bands.Watch + '</b>, Risky <b>' + bands.Risky + '</b>, Extreme <b>' + bands.Extreme + '</b></div></div>';
+    cards += '<div class="kpi-card"><div class="k">Solana ecosystem</div><div class="v">' + (ecoMcap ? '$' + (ecoMcap / 1e9).toFixed(1) + 'B' : '—') + '</div><div class="s">' + (ecoChg != null ? '<span class="' + (ecoChg > 0 ? 'up' : ecoChg < 0 ? 'down' : '') + '">' + (ecoChg > 0 ? '+' : '') + ecoChg.toFixed(2) + '%</span> in 24h' : 'market cap, top 100 coins') + '</div></div>';
+    cards += '<div class="kpi-card"><div class="k">New pools</div><div class="v">' + (S.newPools || []).length + '</div><div class="s">pools created recently, in this snapshot</div></div>';
+    var moverLine = mv.gain
+      ? '<span class="up">▲ ' + esc(mv.gain.name) + ' +' + mv.gain.change_24h_pct.toFixed(1) + '%</span>'
+      : '—';
+    var loserLine = mv.loss
+      ? '<span class="down">▼ ' + esc(mv.loss.name) + ' ' + mv.loss.change_24h_pct.toFixed(1) + '%</span>'
+      : '—';
+    cards += '<div class="kpi-card"><div class="k">Biggest move, 24h</div><div class="v" style="font-size:21px">' + moverLine + '</div><div class="s">worst: ' + loserLine + '</div></div>';
+    return '<div class="kpi-grid">' + cards + '</div>';
+  }
+  function histogramHtml() {
+    var buckets = [[20, 29], [30, 39], [40, 49], [50, 59], [60, 69], [70, 79], [80, 89], [90, 100]];
+    var counts = buckets.map(function (b) {
+      return radar.filter(function (t) { return t.risk.score >= b[0] && t.risk.score <= b[1]; }).length;
+    });
+    var max = Math.max.apply(null, counts.concat([1]));
+    var topN = radar.filter(function (t) { return t.risk.score >= 90; }).length;
+    var lowN = radar.filter(function (t) { return t.risk.score < 40; }).length;
+    var bars = buckets.map(function (b, i) {
+      var mid = (b[0] + b[1]) / 2;
+      var band = mid >= 85 ? 'Steady' : mid >= 65 ? 'Watch' : mid >= 40 ? 'Risky' : 'Extreme';
+      var h = Math.round((counts[i] / max) * 100);
+      return '<div class="hist-bar"><span class="hist-count">' + (counts[i] || '') + '</span><div class="hist-track"><div class="hist-fill" style="height:' + h + '%;background:' + bandColor(band) + '"></div></div><span class="hist-label">' + b[0] + '–' + b[1] + '</span></div>';
+    }).join('');
+    return '<section class="panel"><h2>Score distribution</h2><p class="small muted">Most tokens cluster at the top: ' + topN + ' of ' + radar.length + ' score 90 or above, and only ' + lowN + ' fall below 40. Bars are tinted by risk band.</p><div class="hist">' + bars + '</div></section>';
+  }
+  function bandStripHtml() {
+    var bands = ['Steady', 'Watch', 'Risky', 'Extreme'];
+    var counts = bands.map(function (b) { return radar.filter(function (t) { return t.risk.band === b; }).length; });
+    var total = radar.length || 1;
+    var segs = counts.map(function (n, i) {
+      var pc = (n / total * 100);
+      return '<div class="band-seg" style="width:' + pc.toFixed(1) + '%;background:' + bandColor(bands[i]) + '" title="' + bands[i] + ': ' + n + ' tokens (' + Math.round(pc) + '%)"></div>';
+    }).join('');
+    var legend = bands.map(function (b, i) {
+      var pc = Math.round(counts[i] / total * 100);
+      return '<span><span class="dot" style="background:' + bandColor(b) + '"></span>' + b + ' <b>' + counts[i] + '</b> (' + pc + '%)</span>';
+    }).join('');
+    return '<section class="panel"><h2>Risk bands</h2><p class="small muted">How the ' + radar.length + ' tokens split across bands. Steady means a score of 85 or higher.</p><div class="bandbar">' + segs + '</div><div class="band-legend">' + legend + '</div></section>';
+  }
+  function gaugeHtml(score, band) {
+    var R = 62, C = 2 * Math.PI * R;
+    var frac = Math.max(0, Math.min(100, score)) / 100;
+    var col = bandColor(band);
+    return '<svg class="gauge" width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="Radar score ' + score + ' out of 100, ' + band + '">' +
+      '<circle cx="75" cy="75" r="' + R + '" fill="none" stroke="#1e2a3a" stroke-width="12"/>' +
+      '<circle cx="75" cy="75" r="' + R + '" fill="none" stroke="' + col + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + (frac * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 75 75)"/>' +
+      '</svg><div class="gauge-num"><b>' + score + '</b><span>/100</span></div><div class="gauge-band">' + bandBadge(band) + '</div>';
+  }
+  function holderStackHtml(h) {
+    if (!h || h.top_10_pct == null || h.dist_11_20_pct == null || h.dist_21_40_pct == null || h.rest_pct == null) return '';
+    var segs = [
+      ['Top 10', h.top_10_pct, '#f87171'],
+      ['Holders 11–20', h.dist_11_20_pct, '#fb923c'],
+      ['Holders 21–40', h.dist_21_40_pct, '#fbbf24'],
+      ['Rest', h.rest_pct, '#34d399'],
+    ];
+    return '<div class="hdist"><div class="hdist-bar">' + segs.map(function (s) {
+      return '<div class="hdist-seg" style="width:' + s[1].toFixed(1) + '%;background:' + s[2] + '" title="' + s[0] + ': ' + s[1].toFixed(1) + '%"></div>';
+    }).join('') + '</div><div class="hdist-legend">' + segs.map(function (s) {
+      return '<span><span class="dot" style="background:' + s[2] + '"></span>' + s[0] + ' <b>' + s[1].toFixed(1) + '%</b></span>';
+    }).join('') + '</div></div>';
+  }
+  function sectorBarsHtml(shown, ecoMcap) {
+    if (!shown.length) return '';
+    var logs = shown.map(function (c) { return Math.log10(c.market_cap_usd); });
+    var lo = Math.min.apply(null, logs), hi = Math.max.apply(null, logs);
+    var rows = shown.map(function (c) {
+      var w = hi === lo ? 100 : 8 + 92 * ((Math.log10(c.market_cap_usd) - lo) / (hi - lo));
+      var share = ecoMcap && c.market_cap_usd ? (c.market_cap_usd / ecoMcap * 100) : null;
+      return '<div class="sector-bar sector-row"><span class="sector-name">' + esc(c.name) + '</span><div class="sector-track"><div class="sector-fill" style="width:' + w.toFixed(1) + '%"></div></div><span class="sector-val num">' + money(c.market_cap_usd) + '</span><span class="sector-chg">' + pct(c.market_cap_change_24h_pct) + '</span><span class="sector-share num">' + (share == null ? '—' : share.toFixed(1) + '%') + '</span></div>';
+    }).join('');
+    return '<div class="sector-bars"><div class="sector-bar sector-head"><span class="sector-name">Sector</span><span class="sector-track"></span><span class="sector-val">Market cap</span><span class="sector-chg">24h</span><span class="sector-share">Share</span></div>' + rows + '</div><p class="small muted">Bar length is log-scaled — DeFi is far larger than the rest, so a linear scale would hide everything else.</p>';
+  }
+  function moverBarsHtml(list, dir) {
+    var max = Math.max.apply(null, list.map(function (c) { return Math.abs(c.change_24h_pct); }).concat([1]));
+    return list.map(function (c, i) {
+      var w = Math.max(4, Math.abs(c.change_24h_pct) / max * 100);
+      var arrow = dir === 'up' ? '▲' : '▼';
+      var col = dir === 'up' ? '#38bdf8' : '#f97316';
+      return '<div class="mover-bar"><span class="mover-rank">' + arrow + ' ' + (i + 1) + '</span><span class="mover-name">' + esc(c.name) + ' <span class="sy">(' + esc(c.symbol.toUpperCase()) + ')</span> <span class="mc">' + money(c.market_cap_usd) + '</span></span><span class="mover-val num">' + priceFmt(c.price_usd) + '</span><span class="mover-chg num">' + pct(c.change_24h_pct) + '</span><div class="mover-track"><div class="mover-fill" style="width:' + w.toFixed(1) + '%;background:' + col + '"></div></div></div>';
+    }).join('');
+  }
+
   /* ------------------------------------------------- watchlist (local) */
 
   var watch = {};
@@ -190,15 +321,6 @@
   /* ------------------------------------------------------------ header */
 
   function renderHeader() {
-    var scores = radar.map(function (t) { return t.risk.score; }).sort(function (a, b) { return a - b; });
-    var med = scores.length ? scores[Math.floor(scores.length / 2)] : null;
-    var solEco = (S.categories || []).find(function (c) { return c.id === 'solana-ecosystem'; });
-    var ecoMcap = (S.eco && S.eco.market_cap_usd) || (solEco && solEco.market_cap_usd);
-    $('stats').innerHTML =
-      '<b>' + radar.length + '</b> long-tail tokens scored &middot; median radar score <b>' +
-      (med == null ? '—' : med + '/100') + '</b> &middot; <b>' + (S.newPools || []).length +
-      '</b> new pools &middot; <b>' + (S.trendingPools || []).length + '</b> trending pools' +
-      (ecoMcap ? ' &middot; Solana ecosystem <b>$' + (ecoMcap / 1e9).toFixed(1) + 'B</b>' : '');
     $('asof').innerHTML = 'Snapshot ' + esc(meta.generated_at_cst || meta.generated_at || 'unknown') +
       ' &middot; source: ' + esc(meta.provider || 'CoinGecko API') +
       (liveMode ? '<span class="live-badge">LIVE — refreshed ' + new Date(liveMode.at).toLocaleTimeString() + '</span>' : '');
@@ -215,7 +337,7 @@
     var letter = esc((t.symbol || t.name || '?').charAt(0).toUpperCase());
     var ic = '<span class="tok-ic">' + letter +
       (t.image ? '<img src="' + esc(t.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>';
-    return '<div class="tok">' + ic + '<span><span class="nm">' + esc(t.name) + '</span> <span class="sy">' +
+    return '<div class="tok">' + ic + '<span><span class="nm" title="' + esc(t.name) + '">' + esc(t.name) + '</span> <span class="sy">' +
       esc(t.symbol) + '</span>' + (t.sources && t.sources.length > 1 ? '<span class="src-tag">trending+new</span>' :
       t.sources && t.sources[0] === 'new' ? '<span class="src-tag">new</span>' : '') + '</span></div>';
   }
@@ -243,11 +365,13 @@
     var rows = filteredRows();
     var brief = S.brief || { items: [] };
     var html = '';
-    html += '<section class="panel"><h2>Daily brief <span class="sub">— what moved, in plain words, from this snapshot</span></h2>' +
+    html += kpiHtml();
+    html += histogramHtml() + bandStripHtml();
+    html += '<section class="panel"><h2>Daily brief</h2><p class="small muted">What moved, in plain words, from this snapshot.</p>' +
       '<ul class="brief-list">' + brief.items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') + '</ul>' +
       '<p class="small muted">Brief generated from the snapshot data at build time — no hand-written claims.</p></section>';
-    html += '<section class="panel"><h2>Radar board <span class="sub">— ' + rows.length + ' of ' + radar.length +
-      ' tokens &middot; sorted by ' + ({ vol: '24h volume', liq: 'liquidity', mcap: 'market cap', chg: '24h change', risk: 'radar score', age: 'newest pool', holders: 'holders' }[F.sort]) + '</span></h2>' +
+    html += '<section class="panel"><h2>Radar board</h2><p class="small muted">' + rows.length + ' of ' + radar.length +
+      ' tokens, sorted by ' + ({ vol: '24h volume', liq: 'liquidity', mcap: 'market cap', chg: '24h change', risk: 'radar score', age: 'newest pool', holders: 'holders' }[F.sort]) + '.</p>' +
       '<div class="filters">' +
       '<input type="search" id="f-q" placeholder="Search name, symbol or mint…" value="' + esc(F.q) + '">' +
       '<label>Source <select id="f-src"><option value="all">All</option><option value="trending">Trending</option><option value="new">New pools</option></select></label>' +
@@ -256,18 +380,21 @@
       '<label>Sort <select id="f-sort"><option value="vol">24h volume</option><option value="liq">Liquidity</option><option value="mcap">Market cap</option><option value="chg">24h change</option><option value="risk">Radar score</option><option value="age">Newest pool</option><option value="holders">Holders</option></select></label>' +
       '<button id="live-btn">Refresh live data</button>' +
       '</div><p class="small muted" id="live-note">Snapshot data. “Refresh live” pulls the two current GeckoTerminal lists and re-scores them in your browser (60s cooldown).</p>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>#</th><th>Token</th><th>Price</th><th>24h</th><th>Liquidity</th><th>Vol 24h</th><th>Txns</th><th>Holders</th><th>FDV</th><th>Mkt cap</th><th>Pool age</th><th>Score</th><th></th></tr></thead><tbody>';
+      '<div class="tbl-wrap"><table><thead><tr><th>#</th><th>Token</th><th>Price</th><th>24h</th><th>Liquidity</th><th>Vol 24h</th><th>Txns</th><th>Holders</th><th>FDV / Mkt cap</th><th>Pool age</th><th>14d</th><th>Score</th><th></th></tr></thead><tbody>';
     if (!rows.length) {
       html += '<tr><td colspan="13"><div class="empty">No tokens match these filters.</div></td></tr>';
     } else {
       rows.forEach(function (t, i) {
+        var fmc = money(t.fdv_usd), mmc = money(t.market_cap_usd);
+        var fmcCell = (fmc === mmc) ? fmc : fmc + ' / ' + mmc;
         html += '<tr class="rowlink" data-addr="' + esc(t.address) + '">' +
           '<td>' + (i + 1) + '</td><td>' + tokenCell(t) + '</td>' +
           '<td class="num">' + priceFmt(t.price_usd) + '</td><td class="num">' + pct(t.change_24h_pct) + '</td>' +
           '<td class="num">' + money(t.liquidity_usd) + '</td><td class="num">' + money(t.volume_24h_usd) + '</td>' +
-          '<td class="num">' + num(t.txns_24h) + '</td><td class="num">' + num(t.holder_count) + '</td><td class="num">' + money(t.fdv_usd) + '</td>' +
-          '<td class="num">' + money(t.market_cap_usd) + '</td><td class="num">' + ageFmt(t.pool_age_hours) + '</td>' +
-          '<td class="num scorecell">' + t.risk.score + ' ' + bandBadge(t.risk.band) + '</td>' +
+          '<td class="num">' + num(t.txns_24h) + '</td><td class="num">' + num(t.holder_count) + '</td><td class="num">' + fmcCell + '</td>' +
+          '<td class="num">' + ageFmt(t.pool_age_hours) + '</td>' +
+          '<td class="num">' + sparkline(t) + '</td>' +
+          '<td class="num scorecell">' + scoreChip(t) + ' ' + bandBadge(t.risk.band) + '</td>' +
           '<td><button class="star' + (watch[t.address] ? ' on' : '') + '" data-star="' + esc(t.address) + '">' + (watch[t.address] ? '★' : '☆') + '</button></td></tr>';
       });
     }
@@ -316,7 +443,7 @@
       ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(w - pad, gy); ctx.stroke();
     }
     var up = closes[closes.length - 1] >= closes[0];
-    ctx.strokeStyle = up ? '#34d399' : '#f87171'; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.strokeStyle = up ? '#38bdf8' : '#f97316'; ctx.lineWidth = 2; ctx.beginPath();
     points.forEach(function (p, i) { if (i === 0) ctx.moveTo(X(i), Y(p[4])); else ctx.lineTo(X(i), Y(p[4])); });
     ctx.stroke();
     ctx.fillStyle = '#8fa0b3'; ctx.font = '12px sans-serif';
@@ -343,7 +470,7 @@
     html += '<div class="stat"><div class="k">Top 10 share</div><div class="v">' + (h && h.top_10_pct != null ? h.top_10_pct.toFixed(1) + '%' : '—') + '</div></div>';
     html += '<div class="stat"><div class="k">GT score</div><div class="v">' + (s && s.gt_score != null ? s.gt_score.toFixed(1) + ' / 100' : '—') + '</div></div>';
     html += '<div class="stat"><div class="k">GT verified</div><div class="v">' + (s && s.gt_verified === true ? 'Yes' : s && s.gt_verified === false ? 'No' : '—') + '</div></div>';
-    html += '</div><ul class="method-list">';
+    html += '</div>' + holderStackHtml(h) + '<ul class="method-list">';
     html += '<li><b>Honeypot:</b> ' + esc(s ? secStatus(s.honeypot, 'YES — detected', 'No') : '—') + '</li>';
     html += '<li><b>Mint authority:</b> ' + esc(s ? secStatus(s.mint_authority, 'Live — supply can be increased', 'Renounced') : '—') + '</li>';
     html += '<li><b>Freeze authority:</b> ' + esc(s ? secStatus(s.freeze_authority, 'Live — transfers can be frozen', 'Renounced') : '—') + '</li>';
@@ -382,7 +509,6 @@
       '<p class="small"><a href="https://www.geckoterminal.com/solana/pools/' + esc(t.top_pool.address) + '" target="_blank" rel="noopener">GeckoTerminal pool</a> &middot; ' +
       '<a href="https://solscan.io/token/' + esc(t.address) + '" target="_blank" rel="noopener">Solscan</a> &middot; ' +
       '<a href="https://www.coingecko.com/en/coins/' + esc(t.coingecko_coin_id || '') + '" target="_blank" rel="noopener">CoinGecko</a></p></div>' +
-      '<div style="margin-left:auto;text-align:right"><div style="font-size:28px;font-weight:800">' + r.score + '<span class="muted" style="font-size:16px">/100</span></div>' + bandBadge(r.band) + '</div>' +
       '</div>' +
       '<div class="stat-grid">' +
       '<div class="stat"><div class="k">Price</div><div class="v">' + priceFmt(t.price_usd) + '</div></div>' +
@@ -396,6 +522,7 @@
       '<div class="stat"><div class="k">Top pool</div><div class="v" style="font-size:15px">' + esc(t.top_pool.dex || '—') + '</div></div>' +
       '</div>' +
       '<h2 style="margin-top:18px">Why this score</h2>' +
+      '<div class="detail-score-grid"><div class="gauge-wrap">' + gaugeHtml(r.score, r.band) + '</div><div>' +
       Object.keys(r.parts).map(function (k) {
         var max = { liquidity: 30, volume: 25, activity: 15, age: 15, sanity: 15 }[k];
         var label = { liquidity: 'Liquidity', volume: 'Volume', activity: 'Activity', age: 'Pool age', sanity: 'Price sanity' }[k];
@@ -405,6 +532,7 @@
       (r.flags.length
         ? '<ul class="flags">' + r.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>'
         : '<ul class="flags"><li class="ok">No risk flags on the fields we can see.</li></ul>') +
+      '</div></div>' +
       holdersSecurityHtml(t) +
       '<h2 style="margin-top:18px">Price — last 14 days</h2>' +
       (ch && ch.points && ch.points.length > 1
@@ -435,13 +563,14 @@
     });
     var gainers = rows.slice().sort(function (a, b) { return b.change_24h_pct - a.change_24h_pct; }).slice(0, 5);
     var losers = rows.slice().sort(function (a, b) { return a.change_24h_pct - b.change_24h_pct; }).slice(0, 5);
-    var html = '<section class="panel"><h2>Narrative rotation <span class="sub">— which Solana sectors are gaining share, from CoinGecko category data</span></h2>';
+    var html = '<section class="panel"><h2>Narrative rotation</h2><p class="small muted">Which Solana sectors are gaining share, from CoinGecko category data.</p>';
     if (!cats.length) {
       html += '<p class="notice">Category data is missing from this snapshot (the /coins/categories call failed during the build). The radar board above still works.</p>';
     } else {
       // Skip categories whose market cap is null (solana-ecosystem itself:
       // CoinGecko returns no market cap for it; it is the denominator).
       var shown = cats.filter(function (c) { return c.market_cap_usd != null; });
+      html += sectorBarsHtml(shown, ecoMcap);
       html += '<div class="tbl-wrap"><table><thead><tr><th>Sector</th><th>Market cap</th><th>24h</th><th>Vol 24h</th><th>Share of Solana eco</th><th>Top coins</th></tr></thead><tbody>' +
         shown.map(function (c) {
           var share = ecoMcap && c.market_cap_usd ? (c.market_cap_usd / ecoMcap * 100) : null;
@@ -450,10 +579,9 @@
         '<p class="small muted">Share is measured against the top-100 Solana ecosystem coins in the same snapshot. One day of change is a hint, not a trend — re-run the snapshot to compare days.</p>';
     }
     html += '</section><section class="panel"><h2>Biggest movers — Solana long tail, 24h</h2>' +
-      '<div class="tbl-wrap"><table><thead><tr><th></th><th>Token</th><th>Price</th><th>24h</th><th>Market cap</th></tr></thead><tbody>' +
-      gainers.map(function (c, i) { return '<tr><td>▲ ' + (i + 1) + '</td><td>' + esc(c.name) + ' (' + esc(c.symbol.toUpperCase()) + ')</td><td class="num">' + priceFmt(c.price_usd) + '</td><td class="num">' + pct(c.change_24h_pct) + '</td><td class="num">' + money(c.market_cap_usd) + '</td></tr>'; }).join('') +
-      losers.map(function (c, i) { return '<tr><td>▼ ' + (i + 1) + '</td><td>' + esc(c.name) + ' (' + esc(c.symbol.toUpperCase()) + ')</td><td class="num">' + priceFmt(c.price_usd) + '</td><td class="num">' + pct(c.change_24h_pct) + '</td><td class="num">' + money(c.market_cap_usd) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="small muted">Tokens with market cap $100k–$100M from the Solana ecosystem list, stablecoins excluded. 7-day change is in the snapshot data for the same coins.</p></section>';
+      '<div class="mover-grid"><div><h3 class="mover-h up">▲ Gainers</h3>' + moverBarsHtml(gainers, 'up') + '</div>' +
+      '<div><h3 class="mover-h down">▼ Losers</h3>' + moverBarsHtml(losers, 'down') + '</div></div>' +
+      '<p class="small muted">Tokens with market cap $100k–$100M from the Solana ecosystem list, stablecoins excluded. 7-day change is in the snapshot data for the same coins.</p></section>';
     var ts = S.trendingSearch || {};
     if ((ts.coins || []).length) {
       html += '<section class="panel"><h2>Trending searches on CoinGecko</h2><p>' +
@@ -466,13 +594,13 @@
 
   function renderWatchlist() {
     var rows = radar.filter(function (t) { return watch[t.address]; });
-    var html = '<section class="panel"><h2>Watchlist <span class="sub">— starred on the radar, saved in this browser</span></h2>';
+    var html = '<section class="panel"><h2>Watchlist</h2><p class="small muted">Starred on the radar, saved in this browser.</p>';
     if (!rows.length) {
       html += '<p>Nothing starred yet. Open the radar and tap the ☆ on any token.</p>';
     } else {
       html += '<div class="tbl-wrap"><table><thead><tr><th>Token</th><th>Price</th><th>24h</th><th>Liquidity</th><th>Vol 24h</th><th>Score</th><th></th></tr></thead><tbody>' +
         rows.map(function (t) {
-          return '<tr class="rowlink" data-addr="' + esc(t.address) + '"><td>' + tokenCell(t) + '</td><td class="num">' + priceFmt(t.price_usd) + '</td><td class="num">' + pct(t.change_24h_pct) + '</td><td class="num">' + money(t.liquidity_usd) + '</td><td class="num">' + money(t.volume_24h_usd) + '</td><td class="num scorecell">' + t.risk.score + ' ' + bandBadge(t.risk.band) + '</td><td><button class="star on" data-star="' + esc(t.address) + '">★</button></td></tr>';
+          return '<tr class="rowlink" data-addr="' + esc(t.address) + '"><td>' + tokenCell(t) + '</td><td class="num">' + priceFmt(t.price_usd) + '</td><td class="num">' + pct(t.change_24h_pct) + '</td><td class="num">' + money(t.liquidity_usd) + '</td><td class="num">' + money(t.volume_24h_usd) + '</td><td class="num scorecell">' + scoreChip(t) + ' ' + bandBadge(t.risk.band) + '</td><td><button class="star on" data-star="' + esc(t.address) + '">★</button></td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     html += '</section>';
