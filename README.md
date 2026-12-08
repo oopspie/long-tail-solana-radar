@@ -13,9 +13,9 @@ age and price sanity, from real CoinGecko API data. Every input to the score
 is shown, so a judge can check the maths by hand. A daily brief, a
 narrative-rotation view and a watchlist sit on top of the same snapshot.
 
-**This snapshot:** 39 long-tail tokens scored (median radar score 81/100;
-Steady 17, Watch 10, Risky 8, Extreme 4), 40 trending pools, 40 new pools,
-100 Solana-ecosystem coins, 9 sector categories. Sealed 8 Dec 2026, 22:57 CST.
+**This snapshot:** 37 long-tail tokens scored (median radar score 84/100;
+Steady 17, Watch 11, Risky 7, Extreme 2), 40 trending pools, 40 new pools,
+100 Solana-ecosystem coins, 9 sector categories. Sealed 9 Dec 2026, 00:00 CST.
 
 ![Radar board](screenshots/1-board.jpg)
 ![Token detail](screenshots/2-detail.jpg)
