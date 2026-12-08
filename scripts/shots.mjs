@@ -69,6 +69,25 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: join(OUT, '4-detail-chart.jpg'), type: 'jpeg', quality: 88 });
 console.log('shot: 4-detail-chart.jpg');
 
+// Board table scrolled into view, so the score chips and sparklines show.
+await page.goto(base + '/index.html#/', { waitUntil: 'networkidle' });
+await page.waitForTimeout(600);
+await page.evaluate(() => { const t = document.querySelector('.tbl-wrap'); if (t) t.scrollIntoView({ block: 'start' }); });
+await page.waitForTimeout(400);
+await page.screenshot({ path: join(OUT, '5-board-table.jpg'), type: 'jpeg', quality: 88 });
+console.log('shot: 5-board-table.jpg');
+
+// Detail view scrolled to the Holders & security section.
+await page.goto(base + '/index.html#/token=' + firstToken.address, { waitUntil: 'networkidle' });
+await page.waitForTimeout(600);
+await page.evaluate(() => {
+  const h2 = Array.from(document.querySelectorAll('h2')).find((el) => el.textContent.includes('Holders & security'));
+  if (h2) h2.scrollIntoView({ block: 'start' });
+});
+await page.waitForTimeout(400);
+await page.screenshot({ path: join(OUT, '6-detail-holders.jpg'), type: 'jpeg', quality: 88 });
+console.log('shot: 6-detail-holders.jpg');
+
 await browser.close();
 server.close();
 

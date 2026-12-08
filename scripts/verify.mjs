@@ -37,6 +37,8 @@ const N = snap.radar.length;
 const extremeN = snap.radar.filter((t) => t.risk.band === 'Extreme').length;
 const withHolders = snap.radar.filter((t) => t.holder_count != null).length;
 const probeSymbol = (snap.radar[0].symbol || 'x').toLowerCase();
+const chartedN = Object.keys(snap.charts || {}).filter((k) => (snap.charts[k].points || []).length >= 2).length;
+const sectorN = (snap.categories || []).filter((c) => c.market_cap_usd != null).length;
 
 const checks = [];
 const check = (name, ok) => { checks.push([name, !!ok]); console.log((ok ? 'PASS' : 'FAIL') + '  ' + name); };
@@ -44,9 +46,20 @@ const check = (name, ok) => { checks.push([name, !!ok]); console.log((ok ? 'PASS
 await page.goto(base + '/index.html#/', { waitUntil: 'networkidle' });
 await page.waitForTimeout(500);
 check(`board rows rendered (${N})`, (await page.locator('tr.rowlink').count()) === N);
-check(`stats mention ${N} tokens`, (await page.locator('#stats').innerText()).includes(String(N)));
+check(`KPI strip mentions ${N} tokens`, (await page.locator('.kpi-grid').innerText()).includes(String(N)));
 check('brief has 5 items', (await page.locator('.brief-list li').count()) === 5);
 check('board has Holders column', (await page.locator('table thead').first().innerText()).toLowerCase().includes('holders'));
+check('KPI cards rendered (5)', (await page.locator('.kpi-card').count()) === 5);
+check('score histogram bars (8)', (await page.locator('.hist-bar').count()) === 8);
+check('risk band strip present', (await page.locator('.bandbar').count()) === 1);
+check('band strip has 4 segments', (await page.locator('.band-seg').count()) === 4);
+check(`score chips rendered (${N})`, (await page.locator('.score-chip').count()) === N);
+check(`sparklines rendered (${chartedN} charted tokens)`, (await page.locator('.spark').count()) === chartedN);
+check('board table fits the page at 1440px (no horizontal scroll)', await page.evaluate(() => {
+  const w = document.querySelector('.tbl-wrap');
+  const t = document.querySelector('table');
+  return w && t && t.scrollWidth <= w.clientWidth;
+}));
 
 // Filter: Risk band = Extreme should leave exactly the Extreme rows.
 await page.selectOption('#f-band', 'Extreme');
@@ -69,11 +82,15 @@ check('detail chart canvas present', (await page.locator('canvas.chart').count()
 check('risk bars rendered', (await page.locator('.riskbar').count()) === 5);
 check('detail shows Holders & security section', (await page.locator('#view').innerText()).includes('Holders & security'));
 check(`detail shows a holder count (${withHolders}/${N} tokens have one)`, withHolders > 0 && (await page.locator('#view').innerText()).includes('Holders'));
+check('detail gauge present', (await page.locator('.gauge').count()) === 1);
+check('holder distribution stacked bar present', (await page.locator('.hdist').count()) === 1);
 
 // Rotation, watchlist, method.
 await page.goto(base + '/index.html#/rotation', { waitUntil: 'networkidle' });
 await page.waitForTimeout(400);
 check('rotation table has 8 sectors', (await page.locator('table tbody tr').count()) >= 8);
+check(`sector bars rendered (${sectorN})`, (await page.locator('.sector-row').count()) === sectorN);
+check('movers bars rendered (10)', (await page.locator('.mover-bar').count()) === 10);
 await page.goto(base + '/index.html#/watchlist', { waitUntil: 'networkidle' });
 await page.waitForTimeout(300);
 check('watchlist empty state', (await page.locator('#view').innerText()).includes('Nothing starred yet'));
