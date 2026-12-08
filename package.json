@@ -1,0 +1,15 @@
+{
+  "name": "long-tail-solana-radar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Solana long-tail radar: discover and vet low-cap/new Solana tokens with CoinGecko API data. Long Tail hackathon (Analytics, Data & Media track).",
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "shots": "node scripts/shots.mjs",
+    "serve": "python3 -m http.server 8931 --directory dashboard"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}
