@@ -3,6 +3,8 @@
 [![CoinGecko API](https://img.shields.io/badge/data-CoinGecko%20API-4CC38A)](https://www.coingecko.com/en/api)
 [![Solana](https://img.shields.io/badge/network-Solana-9945FF)](https://solana.com)
 
+**[Live demo](https://oopspie.github.io/long-tail-solana-radar/)** · **[Demo video (2:22)](https://www.youtube.com/watch?v=dupHGmoixQI)**
+
 A dashboard that finds and vets low-cap and newly launched Solana tokens,
 built for the **Long Tail hackathon** (Superteam Earn, track: **Analytics,
 Data & Media**; submissions close 15 Dec 2026, 23:59 UTC).
